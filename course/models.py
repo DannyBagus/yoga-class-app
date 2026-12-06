@@ -88,6 +88,66 @@ class Booking(models.Model):
     def __str__(self) -> str:
         return f"{self.user} - {self.course} ({self.date})"
 
+class BookingCancellation(models.Model):
+    ''' Protokoll jeder stornierten Buchung. Die Buchung selbst wird geloescht (sie
+    belegt keinen Platz mehr), dieser Eintrag bleibt: wer hat sich wann abgemeldet,
+    rechtzeitig oder kurzfristig, und kam der Credit zurueck? '''
+    EARLY = 'early'
+    LATE = 'late'
+    COURSE_CANCELLED = 'course_cancelled'
+    ADMIN_REFUND = 'admin_refund'
+    ADMIN_NO_REFUND = 'admin_no_refund'
+    KIND_CHOICES = [
+        (EARLY, 'rechtzeitig abgemeldet (Credit zurück)'),
+        (LATE, 'kurzfristig abgemeldet (Credit belastet)'),
+        (COURSE_CANCELLED, 'Kurs von uns abgesagt (Credit zurück)'),
+        (ADMIN_REFUND, 'vom Team storniert (Credit zurück)'),
+        (ADMIN_NO_REFUND, 'vom Team storniert (ohne Rückerstattung)'),
+    ]
+    REFUNDED_KINDS = {EARLY, COURSE_CANCELLED, ADMIN_REFUND}
+
+    course = models.ForeignKey(
+        Courses,
+        related_name="booking_cancellations",
+        on_delete=models.CASCADE,
+        verbose_name="Kurs"
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        verbose_name="Kundin"
+    )
+    kind = models.CharField("Art", max_length=20, choices=KIND_CHOICES)
+    credit_refunded = models.BooleanField("Credit zurückerstattet")
+    booked_at = models.DateTimeField("Gebucht am", null=True, blank=True)
+    cancelled_at = models.DateTimeField("Abgemeldet am", default=timezone.now)
+    cancelled_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Storniert von",
+        help_text="Nur bei Stornos durch das Team bzw. Kursabsage."
+    )
+
+    class Meta:
+        ordering = ["cancelled_at"]
+        verbose_name = "Abmeldung"
+        verbose_name_plural = "Abmeldungen"
+
+    def __str__(self) -> str:
+        return f"{self.user} - {self.course} ({self.get_kind_display()})"
+
+    @classmethod
+    def record(cls, booking, kind, cancelled_by=None):
+        ''' Protokolliert die Stornierung von ``booking`` (vor oder nach dem Loeschen). '''
+        return cls.objects.create(
+            course_id=booking.course_id, user_id=booking.user_id, kind=kind,
+            credit_refunded=kind in cls.REFUNDED_KINDS, booked_at=booking.date,
+            cancelled_by=cancelled_by)
+
+
 class CancellationNotice(models.Model):
     ''' eine bei einer Kursabsage benachrichtigte Kundin (Buchungen werden geloescht,
     dieser Eintrag bleibt) inkl. Erhaltsbestaetigung per Link in der Absage-Mail '''

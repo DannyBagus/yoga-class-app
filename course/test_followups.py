@@ -48,7 +48,7 @@ class FollowupBase(TestCase):
 
 class FilterKeptAfterActionTest(FollowupBase):
     def test_booking_keeps_filter(self):
-        html = self.client.get(reverse('create-booking'),
+        html = self.client.post(reverse('create-booking'),
                                {'course': self.yoga_course.pk, 'filter': 'yoga'}).content.decode()
         self.assertIn('Buchung erfolgreich', html)
         self.assertIn('Hatha Flow', html)
@@ -57,19 +57,19 @@ class FilterKeptAfterActionTest(FollowupBase):
 
     def test_cancel_keeps_filter(self):
         Booking.objects.create(user=self.anna, course=self.pilates_course)
-        html = self.client.get(reverse('cancel-booking'),
+        html = self.client.post(reverse('cancel-booking'),
                                {'course': self.pilates_course.pk, 'filter': 'pilates'}).content.decode()
         self.assertIn('erfolgreich abgemeldet', html)
         self.assertIn('Pilates Basic', html)
         self.assertNotIn('Hatha Flow', html)
 
     def test_waitlist_actions_keep_filter(self):
-        html = self.client.get(reverse('waitlist-join'),
+        html = self.client.post(reverse('waitlist-join'),
                                {'course': self.mamifit_course.pk, 'filter': 'mamifit'}).content.decode()
         self.assertIn('Du bist auf der Warteliste', html)
         self.assertIn('MamiFit Outdoor', html)
         self.assertNotIn('Hatha Flow', html)
-        html = self.client.get(reverse('waitlist-leave'),
+        html = self.client.post(reverse('waitlist-leave'),
                                {'course': self.mamifit_course.pk, 'filter': 'mamifit'}).content.decode()
         self.assertIn('MamiFit Outdoor', html)
         self.assertNotIn('Pilates Basic', html)
@@ -77,14 +77,14 @@ class FilterKeptAfterActionTest(FollowupBase):
     def test_my_courses_filter_after_cancel(self):
         Booking.objects.create(user=self.anna, course=self.yoga_course)
         Booking.objects.create(user=self.anna, course=self.pilates_course)
-        html = self.client.get(reverse('cancel-booking'),
+        html = self.client.post(reverse('cancel-booking'),
                                {'course': self.yoga_course.pk, 'filter': 'my_courses'}).content.decode()
         self.assertIn('Pilates Basic', html)
         self.assertNotIn('Hatha Flow', html)  # abgemeldet -> nicht mehr "meine"
         self.assertNotIn('MamiFit Outdoor', html)
 
     def test_without_filter_all_courses(self):
-        html = self.client.get(reverse('create-booking'), {'course': self.yoga_course.pk}).content.decode()
+        html = self.client.post(reverse('create-booking'), {'course': self.yoga_course.pk}).content.decode()
         for name in ('Hatha Flow', 'Pilates Basic', 'MamiFit Outdoor'):
             self.assertIn(name, html)
 
@@ -149,13 +149,13 @@ class SwissTimeDeadlineTest(FollowupBase):
 
     def test_cancel_23_5h_before_gives_no_credit(self):
         self._at(utc(2026, 12, 9, 9, 30))
-        resp = self.client.get(reverse('cancel-booking'), {'course': self.yoga_course.pk})
+        resp = self.client.post(reverse('cancel-booking'), {'course': self.yoga_course.pk})
         self.assertContains(resp, 'Abmeldefrist wurde nicht eingehalten')
         self.assertEqual(self._credits(), 3)
 
     def test_cancel_24_5h_before_gives_credit(self):
         self._at(utc(2026, 12, 9, 8, 30))
-        self.client.get(reverse('cancel-booking'), {'course': self.yoga_course.pk})
+        self.client.post(reverse('cancel-booking'), {'course': self.yoga_course.pk})
         self.assertEqual(self._credits(), 4)
 
     def test_confirm_text_uses_same_rule(self):
@@ -228,7 +228,7 @@ class WaitlistCreditReservationTest(FollowupBase):
 
     def test_user_sees_explanation(self):
         self.waitlist.join(self.anna, self.full_a)
-        resp = self.client.get(reverse('waitlist-join'), {'course': self.full_b.pk})
+        resp = self.client.post(reverse('waitlist-join'), {'course': self.full_b.pk})
         self.assertContains(resp, 'pro Warteliste 1 Credit')
         self.assertContains(resp, 'Du hast 1 Credit(s) und stehst schon auf 1 Warteliste(n)')
 

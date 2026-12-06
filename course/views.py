@@ -5,7 +5,7 @@ from django.template.loader import render_to_string
 from django.core.mail import send_mail
 from django.shortcuts import render, get_object_or_404
 from course import waitlist
-from course.booking import BookingResult, book, cancellation_refundable
+from course.booking import BookingResult, book, cancel as cancel_own_booking, cancellation_refundable
 from course.models import Courses, Booking, WaitlistEntry
 from course.cancellation import confirm_receipt, notice_from_token
 from course.waitlist import ClaimResult, WaitlistError
@@ -13,6 +13,7 @@ from users.models import Credits
 from django.contrib.auth.models import User
 from django.views.generic import ListView
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.utils import timezone
 from datetime import datetime, timedelta
@@ -47,7 +48,8 @@ def _filtered_courses(request):
     """Kommende Kurse gemaess ``?filter=`` (Chips oben auf der Seite). Wird auch
     nach Buchen/Abmelden/Warteliste angewendet, damit der Filter erhalten bleibt."""
     courses = Courses.upcoming_courses.upcoming()
-    filter_type = request.GET.get('filter', '')
+    # Buchen/Abmelden/Warteliste sind POSTs; der Filter (hx-include) kommt dann im Body
+    filter_type = _param(request, 'filter', '')
     if filter_type in _CATEGORY_FILTERS:
         courses = courses.filter(category__name=_CATEGORY_FILTERS[filter_type])
     elif filter_type == 'my_courses' and request.user.is_authenticated:
@@ -61,8 +63,13 @@ def _render_course_list(request, **extra):
     return render(request, 'partials/course_list.html', context)
 
 
+def _param(request, name, default=None):
+    """Parameter aus Body (htmx-POST, z. B. hx-include) oder Query-String."""
+    return request.POST.get(name) or request.GET.get(name, default)
+
+
 def _course_from_request(request):
-    course_id = request.GET.get('course')
+    course_id = _param(request, 'course')
     return Courses.objects.filter(pk=course_id).first() if course_id else None
 
 
@@ -93,11 +100,12 @@ _BOOKING_ERRORS = {
 }
 
 
+@require_POST
 def create_booking(request):
     course = _course_from_request(request)
     conflict = None
     if course and request.user.is_authenticated:
-        release = request.GET.get('release')
+        release = _param(request, 'release')
         result, detail = book(request.user, course.pk, release=release)
         if result is BookingResult.BOOKED:
             text = f"Buchung erfolgreich. Du hast {detail} Credit(s) übrig."
@@ -114,39 +122,25 @@ def create_booking(request):
     return _render_course_list(request, booking_conflict=conflict)
 
 
+@require_POST
 def cancel_booking(request):
     course = _course_from_request(request)
     if course is None:
         raise Http404
-    booking = Booking.objects.filter(user=request.user, course=course).first() \
-        if request.user.is_authenticated else None
-
-    if booking:
-        credits, _ = Credits.objects.get_or_create(user=request.user, defaults={'number': 0})
-
-        # Credit zurueck nur bis 24 h vor Kursbeginn (Schweizer Zeit)
-        if cancellation_refundable(course):
-            # Add credit back to user's balance
-            credits.number += 1  # Assuming each booking gives 1 credit
-            credits.save()
-            booking.delete()
-            messages.success(request, f"Du wurdest erfolgreich abgemeldet. Du hast {credits.number} Credit(s) übrig.")
-        else:
-            # Delete the booking without adding credit
-            booking.delete()
-            messages.success(request, "Du wurdest erfolgreich abgemeldet. Die Abmeldefrist wurde nicht "
-                                      f"eingehalten. Du hast {credits.number} Credit(s) übrig.")
-
-        # Platz wieder freigeben; loest die Warteliste aus (course.waitlist)
-        course.capacity += 1
-        course.save()
-    else:
-        # Handle case where no booking exists
+    log = cancel_own_booking(request.user, course.pk) if request.user.is_authenticated else None
+    if log is None:
         messages.error(request, "Es wurde keine Buchung gefunden.")
-
+    else:
+        credits = Credits.objects.filter(user=request.user).values_list('number', flat=True).first() or 0
+        if log.credit_refunded:
+            messages.success(request, f"Du wurdest erfolgreich abgemeldet. Du hast {credits} Credit(s) übrig.")
+        else:
+            messages.success(request, "Du wurdest erfolgreich abgemeldet. Die Abmeldefrist wurde nicht "
+                                      f"eingehalten. Du hast {credits} Credit(s) übrig.")
     return _render_course_list(request)
 
 
+@require_POST
 def join_waitlist(request):
     course = _course_from_request(request)
     if course and request.user.is_authenticated:
@@ -159,6 +153,7 @@ def join_waitlist(request):
     return _render_course_list(request)
 
 
+@require_POST
 def leave_waitlist(request):
     course = _course_from_request(request)
     if course and request.user.is_authenticated:

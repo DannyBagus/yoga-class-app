@@ -18,7 +18,7 @@ except ImportError:  # Python 3.8 (Docker-Image)
     from backports.zoneinfo import ZoneInfo
 
 from users.models import Credits
-from .models import CancellationNotice, Courses
+from .models import BookingCancellation, CancellationNotice, Courses
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,8 @@ class CancellationResult:
     notices: dict = field(default_factory=dict)
     # Info-Mails an die Warteliste
     waitlist_notified: int = 0
+    # Kurzfristig (<24h) Abgemeldete: haben den Credit bezahlt, bekommen keinen zurueck
+    late_cancellations: list = field(default_factory=list)
 
 
 SUMMARY_RECIPIENTS = ['hebammen@mileja.ch']
@@ -54,8 +56,11 @@ CONFIRM_MAX_AGE = 60 * 60 * 24 * 60  # 60 Tage
 def cancel_course(course_id, cancelled_by=None):
     """Sagt den Kurs ab. Atomar: entweder alles (Absage, Stornos, Gutschriften) oder nichts.
 
-    Gutgeschrieben wird immer 1 Credit pro Buchung, unabhaengig von der
-    24h-Abmeldefrist, weil die Absage von uns kommt. E-Mails gehen erst nach
+    Gutgeschrieben wird 1 Credit pro *bestehender* Buchung, unabhaengig von der
+    24h-Abmeldefrist, weil die Absage von uns kommt. Wer sich vorher selbst
+    abgemeldet hat, hat keine Buchung mehr und bekommt hier nichts: Wer sich
+    kurzfristig (<24h) abgemeldet hat, bezahlt den Credit also auch dann, wenn
+    der Kurs danach abgesagt wird. Diese Kundinnen stehen in der Zusammenfassung. E-Mails gehen erst nach
     dem Commit raus; ein Mailfehler macht die Absage nicht rueckgaengig.
     Zum Schluss geht eine Zusammenfassung an SUMMARY_RECIPIENTS, weil per
     SMTP versendete Mails in keinem Gesendet-Ordner landen.
@@ -78,7 +83,12 @@ def cancel_course(course_id, cancelled_by=None):
             result.notices[booking.user.pk] = CancellationNotice.objects.create(
                 course=course, user=booking.user,
                 credits_before=before, credits_after=credits.number)
+            BookingCancellation.record(booking, BookingCancellation.COURSE_CANCELLED, cancelled_by)
             booking.delete()
+
+        result.late_cancellations = list(
+            course.booking_cancellations.filter(kind=BookingCancellation.LATE)
+            .select_related('user', 'user__profile'))
 
         # Warteliste schliessen (lokaler Import: waitlist importiert dieses Modul)
         from .waitlist import close_waitlist, notify_course_cancelled
@@ -204,6 +214,11 @@ def _send_summary_mail(course, result, cancelled_by):
         'participants': participants,
         'mails_sent': result.mails_sent,
         'mail_failures': len(result.mail_failures),
+        'late_cancellations': [{
+            'name': f"{c.user.first_name} {c.user.last_name}".strip() or c.user.username,
+            'phone': c.user.profile.phone if hasattr(c.user, 'profile') else '',
+            'cancelled_at': timezone.localtime(c.cancelled_at, SWISS_TZ).strftime('%d.%m.%Y %H:%M'),
+        } for c in result.late_cancellations],
     }
     _send_mail(
         f'Kurs abgesagt: {course.category.name} - {course.name} am {context["course_date"]} '

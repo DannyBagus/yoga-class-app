@@ -39,7 +39,8 @@
       .htmx-request { opacity: 0.6; transition: opacity 200ms ease-in; }
     </style>
   </head>
-  <body class="bg-[#000300] text-white">
+  {# CSRF-Token fuer alle htmx-POSTs (Buchen, Abmelden, Warteliste) #}
+  <body class="bg-[#000300] text-white" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
     <!-- Domain-Umzug Banner -->
     <div x-data="{ show: !localStorage.getItem('domain_notice_dismissed') }"
          x-show="show"

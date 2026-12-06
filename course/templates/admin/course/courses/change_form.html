@@ -58,6 +58,15 @@
         {% else %}
         <li>Es gibt keine Buchungen, also werden keine Credits gutgeschrieben und keine E-Mails versendet.</li>
         {% endif %}
+        {% if cancel_late %}
+        <li>Kurzfristig abgemeldet (innerhalb 24h, Credit belastet) und erhalten <strong>keinen</strong> Credit zurück:
+          <ul class="refunds">
+            {% for name, when in cancel_late %}
+            <li>{{ name }} (abgemeldet {{ when }})</li>
+            {% endfor %}
+          </ul>
+        </li>
+        {% endif %}
         <li>Die Absage wird in der Kurs-Historie protokolliert.</li>
       </ul>
       Vor dem Ausführen kommt eine Bestätigung. Rückgängig machen geht nicht automatisch.

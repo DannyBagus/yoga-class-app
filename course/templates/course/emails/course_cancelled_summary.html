@@ -47,6 +47,14 @@
                 {% else %}
                 <p style="margin: 0; font-size: 14px;">Es waren keine Teilnehmerinnen gebucht.</p>
                 {% endif %}
+                {% if late_cancellations %}
+                <p style="margin: 20px 0 6px; font-size: 14px;"><strong>Kurzfristig abgemeldet</strong> (innerhalb 24&nbsp;h, Credit belastet, <strong style="color: #ba2121;">keine Rückerstattung</strong>):</p>
+                <ul style="margin: 0; padding-left: 20px; font-size: 14px;">
+                  {% for c in late_cancellations %}
+                  <li style="padding: 2px 0;">{{ c.name }}, abgemeldet am {{ c.cancelled_at }}{% if c.phone %}, <a href="tel:{{ c.phone }}" style="color: #1f2937;">{{ c.phone }}</a>{% endif %}</li>
+                  {% endfor %}
+                </ul>
+                {% endif %}
                 {% if participants %}
                 <p style="margin: 16px 0 0; font-size: 13px; color: #6b7280;">
                   Jede Bestätigung einer Kundin („Erhalt bestätigen“) kommt als eigene Mail. Übersicht im Admin auf der Kursseite.

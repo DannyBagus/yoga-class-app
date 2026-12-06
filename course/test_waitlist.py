@@ -321,7 +321,7 @@ class SeatFreedTriggerTest(WaitlistBase):
     def test_customer_cancels_booking(self):
         self.client.force_login(self.anna, backend=BACKEND)
         with self.captureOnCommitCallbacks(execute=True):
-            self.client.get(reverse('cancel-booking') + f'?course={self.course.pk}')
+            self.client.post(reverse('cancel-booking') + f'?course={self.course.pk}')
         self.assertEqual(self._capacity(), 1)
         self._assert_waitlist_notified()
 
@@ -578,7 +578,7 @@ class WaitlistFrontendTest(WaitlistBase):
         self.assertNotIn(f"{reverse('create-booking')}?course={self.course.pk}", html)
 
     def test_join_via_button(self):
-        resp = self.client.get(reverse('waitlist-join') + f'?course={self.course.pk}')
+        resp = self.client.post(reverse('waitlist-join') + f'?course={self.course.pk}')
         html = resp.content.decode()
         self.assertIn('Du bist auf der Warteliste', html)
         self.assertIn('3 auf der Warteliste', html)
@@ -588,20 +588,20 @@ class WaitlistFrontendTest(WaitlistBase):
 
     def test_join_without_credit_shows_error(self):
         Credits.objects.filter(user=self.emma).update(number=0)
-        resp = self.client.get(reverse('waitlist-join') + f'?course={self.course.pk}')
+        resp = self.client.post(reverse('waitlist-join') + f'?course={self.course.pk}')
         self.assertContains(resp, 'mindestens 1 Credit')
         self.assertFalse(WaitlistEntry.objects.filter(user=self.emma).exists())
 
     def test_leave_via_button(self):
         self.client.force_login(self.carla, backend=BACKEND)
-        resp = self.client.get(reverse('waitlist-leave') + f'?course={self.course.pk}')
+        resp = self.client.post(reverse('waitlist-leave') + f'?course={self.course.pk}')
         self.assertContains(resp, 'von der Warteliste ausgetragen')
         self.assertContains(resp, '1 auf der Warteliste')
         self.assertEqual(self._status(self.carla_entry), WaitlistEntry.LEFT)
 
     def test_anonymous_cannot_join(self):
         self.client.logout()
-        self.client.get(reverse('waitlist-join') + f'?course={self.course.pk}')
+        self.client.post(reverse('waitlist-join') + f'?course={self.course.pk}')
         self.assertEqual(WaitlistEntry.objects.filter(course=self.course).count(), 2)
 
     def test_count_stays_visible_when_seat_is_free(self):
@@ -622,7 +622,7 @@ class WaitlistFrontendTest(WaitlistBase):
         self.assertNotIn('0 auf der Warteliste', self._list())
 
     def test_full_course_still_refuses_booking(self):
-        resp = self.client.get(reverse('create-booking') + f'?course={self.course.pk}')
+        resp = self.client.post(reverse('create-booking') + f'?course={self.course.pk}')
         self.assertContains(resp, 'ausgebucht')
         self.assertFalse(Booking.objects.filter(user=self.emma, course=self.course).exists())
         self.assertEqual(self._credits(self.emma), 1)
@@ -630,7 +630,7 @@ class WaitlistFrontendTest(WaitlistBase):
     def test_normal_booking_takes_customer_off_waitlist(self):
         Courses.objects.filter(pk=self.course.pk).update(capacity=1)
         self.client.force_login(self.carla, backend=BACKEND)
-        self.client.get(reverse('create-booking') + f'?course={self.course.pk}')
+        self.client.post(reverse('create-booking') + f'?course={self.course.pk}')
         self.assertTrue(Booking.objects.filter(user=self.carla, course=self.course).exists())
         self.assertEqual(self._status(self.carla_entry), WaitlistEntry.BOOKED)
         self.assertEqual(self._capacity(), 0)
@@ -663,13 +663,13 @@ class CancelBookingBugfixTest(WaitlistBase):
     def test_capacity_not_capped_at_seven(self):
         Courses.objects.filter(pk=self.course.pk).update(capacity=9)
         self.client.force_login(self.anna, backend=BACKEND)
-        self.client.get(reverse('cancel-booking') + f'?course={self.course.pk}')
+        self.client.post(reverse('cancel-booking') + f'?course={self.course.pk}')
         self.assertEqual(self._capacity(), 10)
 
     def test_late_cancellation_message_shows_credit_balance(self):
         Courses.objects.filter(pk=self.course.pk).update(date=timezone.now().date())
         self.client.force_login(self.anna, backend=BACKEND)
-        resp = self.client.get(reverse('cancel-booking') + f'?course={self.course.pk}')
+        resp = self.client.post(reverse('cancel-booking') + f'?course={self.course.pk}')
         html = resp.content.decode()
         self.assertNotIn('{credits.number}', html)
         self.assertIn('Du hast 2 Credit(s) übrig', html)

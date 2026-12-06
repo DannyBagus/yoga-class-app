@@ -28,7 +28,7 @@
       <button
         type="button"
         class="w-full min-h-[44px] rounded-xl px-4 font-semibold bg-[#00df9a] text-[#00261a] hover:bg-[#3ff0b6]"
-        hx-get="{% url 'create-booking' %}?course={{ conflict.course.pk }}&amp;release={{ e.pk }}"
+        hx-post="{% url 'create-booking' %}?course={{ conflict.course.pk }}&amp;release={{ e.pk }}"
         hx-include="#active-filter"
         hx-target="#courses-list"
         hx-swap="innerHTML"
@@ -46,7 +46,7 @@
       <button
         type="button"
         class="w-full min-h-[44px] rounded-xl px-4 text-left font-medium ring-1 ring-black/20 hover:ring-black/50"
-        hx-get="{% url 'create-booking' %}?course={{ conflict.course.pk }}&amp;release={{ e.pk }}"
+        hx-post="{% url 'create-booking' %}?course={{ conflict.course.pk }}&amp;release={{ e.pk }}"
         hx-include="#active-filter"
         hx-target="#courses-list"
         hx-swap="innerHTML"

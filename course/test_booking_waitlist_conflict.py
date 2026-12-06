@@ -129,7 +129,7 @@ class BookServiceTest(BookingWaitlistConflictBase):
 
 class BookingConflictDialogTest(BookingWaitlistConflictBase):
     def _book(self, **extra):
-        return self.client.get(reverse('create-booking'), {'course': self.free.pk, **extra}).content.decode()
+        return self.client.post(reverse('create-booking'), {'course': self.free.pk, **extra}).content.decode()
 
     def test_dialog_with_three_options(self):
         html = self._book()

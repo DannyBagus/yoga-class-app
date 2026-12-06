@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from users.models import Credits
 from .cancellation import SWISS_TZ
-from .models import Booking, Courses, WaitlistEntry
+from .models import Booking, BookingCancellation, Courses, WaitlistEntry
 
 # Abmeldung mit Credit-Rueckgabe nur bis so lange vor Kursbeginn
 REFUND_DEADLINE = timedelta(hours=24)
@@ -102,3 +102,31 @@ def book(user, course_id, release=None):
         if result is BookingResult.BOOKED and released:
             WaitlistEntry.objects.filter(pk=released[0].pk).update(status=WaitlistEntry.LEFT)
         return result, credits_left
+
+
+def cancel(user, course_id):
+    """Abmeldung der Kundin (atomar, Kurs und Credits gesperrt wie bei ``book``).
+
+    Bis 24 h vor Kursbeginn kommt der Credit zurueck, danach nicht. Jede
+    Abmeldung wird als ``BookingCancellation`` protokolliert, damit das Team
+    sieht, wer sich rechtzeitig bzw. kurzfristig abgemeldet hat.
+    Rueckgabe: das Protokoll oder None, wenn keine Buchung bestand.
+    """
+    with transaction.atomic():
+        course = Courses.objects.select_for_update().get(pk=course_id)
+        booking = Booking.objects.filter(user=user, course=course).first()
+        if booking is None:
+            return None
+        refundable = cancellation_refundable(course)
+        if refundable:
+            credits, _ = Credits.objects.select_for_update().get_or_create(
+                user=user, defaults={'number': 0})
+            credits.number += 1
+            credits.save(update_fields=['number'])
+        log = BookingCancellation.record(
+            booking, BookingCancellation.EARLY if refundable else BookingCancellation.LATE)
+        booking.delete()
+        # Platz wieder freigeben; loest nach dem Commit die Warteliste aus
+        course.capacity += 1
+        course.save(update_fields=['capacity'])
+    return log

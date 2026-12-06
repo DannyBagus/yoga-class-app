@@ -216,7 +216,7 @@ class CancelledCourseFrontendTest(CourseCancellationBase):
         self.assertIn(f'?course={self.other_course.pk}"', html)
 
     def test_booking_cancelled_course_is_refused(self):
-        resp = self.client.get(reverse('create-booking') + f'?course={self.course.pk}')
+        resp = self.client.post(reverse('create-booking') + f'?course={self.course.pk}')
         self.assertContains(resp, 'abgesagt und kann nicht gebucht werden')
         self.assertFalse(Booking.objects.filter(course=self.course).exists())
         self.assertEqual(self._credits(self.berta), 1)
