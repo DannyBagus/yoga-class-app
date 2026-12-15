@@ -10,4 +10,5 @@ urlpatterns = [
     path('yoga/', views.yoga, name='yoga'),
     path('pilates/', views.pilates, name='pilates'),
     path('impressum/', views.impressum, name='impressum'),
+    path('adresse-geaendert/', views.adresse_geaendert, name='adresse_geaendert'),
 ]
