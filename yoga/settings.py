@@ -197,6 +197,12 @@ LOGOUT_REDIRECT_URL = '/admin/'
 # Shared Secret fuer die interne Workbench-API (X-API-KEY-Header)
 WORKBENCH_API_KEY = env('WORKBENCH_API_KEY', default='')
 
+# Interne API fuer den Claude-Connector yoga-mcp (api/mcp_views.py). Eigener
+# Schluessel, getrennt vom Workbench-Key; leer = Endpunkte gesperrt (fail-closed).
+MCP_API_KEY = env('MCP_API_KEY', default='')
+# Benutzername, unter dem Anlegen/Absagen per Connector im Admin-Verlauf erscheint.
+MCP_ACTOR_USERNAME = env('MCP_ACTOR_USERNAME', default='')
+
 # Ausgehende Calls an die Workbench (sync_phones_from_workbench). Eigener Key,
 # angelegt in der Workbench unter API -> Keys (dort nur gehasht gespeichert).
 WORKBENCH_URL = env('WORKBENCH_URL', default='http://miwb-prod:8001')
