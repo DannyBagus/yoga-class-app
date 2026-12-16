@@ -60,3 +60,32 @@ class UserBookingsView(APIView):
             'bookings': UserBookingSerializer(bookings, many=True).data,
         }
         return Response(data)
+
+
+class WorkbenchCoursesView(APIView):
+    ''' Kurse eines Tages für die Mileja-Workbench („Mein Tag“ → Heute in der Praxis).
+
+    GET /api/workbench/courses/?date=YYYY-MM-DD (ohne date: heute).
+    Read-only, geschützt per ``X-API-KEY`` (HasWorkbenchApiKey). Abgesagte
+    Kurse sind enthalten (status ``cancelled``), damit die Praxis sie sieht.
+    Zeilenformat wie die MCP-API (``course_row``): booked, free, places_total, …
+    '''
+    permission_classes = [HasWorkbenchApiKey]
+
+    def get(self, request):
+        from datetime import date as date_cls
+        from .mcp_views import _annotated_courses, _today, course_row
+
+        raw = request.query_params.get('date')
+        if raw:
+            try:
+                day = date_cls.fromisoformat(raw)
+            except ValueError:
+                return Response({'detail': 'date muss YYYY-MM-DD sein.'}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            day = _today()
+        courses = _annotated_courses().filter(date=day).order_by('start', 'pk')
+        return Response({
+            'date': day.isoformat(),
+            'courses': [course_row(c, request, day) for c in courses],
+        })

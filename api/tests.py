@@ -94,3 +94,40 @@ class UserBookingsEndpointTest(TestCase):
         # Fail-closed: ohne serverseitigen Schluessel kein Zugriff.
         resp = self.client.get(self._url('anna@example.com'), HTTP_X_API_KEY='')
         self.assertEqual(resp.status_code, 403)
+
+
+@override_settings(WORKBENCH_API_KEY=API_KEY)
+class WorkbenchCoursesEndpointTest(TestCase):
+    URL = '/api/workbench/courses/'
+
+    @classmethod
+    def setUpTestData(cls):
+        pilates = Category.objects.create(name='Pilates')
+        mamifit = Category.objects.create(name='MamiFit')
+        cls.late = Courses.objects.create(name='MamiFit nach der Geburt', category=mamifit, topic='',
+                                          date=date(2027, 1, 12), start=time(18, 45), duration=1, capacity=3)
+        cls.early = Courses.objects.create(name='Pilates in der Schwangerschaft', category=pilates, topic='',
+                                           date=date(2027, 1, 12), start=time(17, 30), duration=1, capacity=7)
+        Courses.objects.create(name='Anderer Tag', category=pilates, topic='',
+                               date=date(2027, 1, 13), start=time(9, 0), duration=1)
+        user = User.objects.create_user(username='bea', email='bea@example.com')
+        Booking.objects.create(user=user, course=cls.late)
+
+    def test_requires_workbench_key(self):
+        self.assertEqual(self.client.get(self.URL, {'date': '2027-01-12'}).status_code, 403)
+        with self.settings(MCP_API_KEY='mcp-key'):
+            resp = self.client.get(self.URL, {'date': '2027-01-12'}, HTTP_X_API_KEY='mcp-key')
+        self.assertEqual(resp.status_code, 403)
+
+    def test_courses_of_the_day_sorted_with_counts(self):
+        resp = self.client.get(self.URL, {'date': '2027-01-12'}, HTTP_X_API_KEY=API_KEY)
+        self.assertEqual(resp.status_code, 200)
+        rows = resp.json()['courses']
+        self.assertEqual([r['name'] for r in rows], ['Pilates in der Schwangerschaft', 'MamiFit nach der Geburt'])
+        mamifit = rows[1]
+        self.assertEqual((mamifit['category'], mamifit['start'], mamifit['booked'], mamifit['free'],
+                          mamifit['places_total']), ('MamiFit', '18:45', 1, 3, 4))
+
+    def test_bad_date(self):
+        resp = self.client.get(self.URL, {'date': '12.01.2027'}, HTTP_X_API_KEY=API_KEY)
+        self.assertEqual(resp.status_code, 400)
