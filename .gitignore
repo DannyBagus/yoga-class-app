@@ -11,6 +11,8 @@ media
 
 # Backup files # 
 *.bak 
+# datierte Sicherungen vor Eingriffen (z. B. docker-compose.yml.bak-2026-12-14-duckdns)
+*.bak-*
 
 # If you are using PyCharm # 
 # User-specific stuff
