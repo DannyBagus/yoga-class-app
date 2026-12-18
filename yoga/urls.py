@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.conf import settings
 from django.urls import path, include
 from django.shortcuts import redirect
 
@@ -9,7 +10,7 @@ urlpatterns = [
     # SSO overrides for admin (must come BEFORE admin.site.urls)
     path('admin/login/', lambda r: redirect('oidc_authentication_init')),
     path('admin/logout/', sso_logout),
-    path('admin/password_change/', lambda r: redirect('https://auth.sanatify.ch/if/user/#/settings')),
+    path('admin/password_change/', lambda r: redirect(settings.OIDC_OP_BASE_URL + '/if/user/#/settings')),
     path('admin/', admin.site.urls),
     # OIDC callback
     path('oidc/', include('mozilla_django_oidc.urls')),
