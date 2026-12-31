@@ -2,6 +2,7 @@ import io
 import json
 import time
 from unittest import mock
+from urllib.parse import urlencode
 
 from django.contrib.auth.models import User
 from django.core import mail, signing
@@ -233,3 +234,44 @@ class LoginRedirectTest(TestCase):
     def test_failed_login_keeps_next(self):
         resp = self.client.post(reverse('login'), {'username': 'anna', 'password': 'falsch', 'next': '/kurse/'})
         self.assertRedirects(resp, f"{reverse('login')}?next=%2Fkurse%2F", fetch_redirect_response=False)
+
+
+class MyAccountLoginRequiredTest(TestCase):
+    """Anonym lieferten ?navigate=bookings/credits frueher einen 500."""
+
+    def setUp(self):
+        self.url = reverse('my-account')
+
+    def _login_url(self, next_url):
+        return f"{reverse('login')}?{urlencode({'next': next_url})}"
+
+    def test_anonymous_redirected_to_login(self):
+        cases = {
+            '': self.url,
+            '?navigate=news': self.url,
+            '?navigate=credits': f'{self.url}?tab=credits',
+            '?navigate=bookings': f'{self.url}?tab=bookings',
+            '?navigate=gtc': f'{self.url}?tab=gtc',
+            '?tab=credits': f'{self.url}?tab=credits',
+            '?navigate=quatsch': self.url,
+        }
+        for query, next_url in cases.items():
+            with self.subTest(query=query):
+                resp = self.client.get(self.url + query)
+                self.assertRedirects(resp, self._login_url(next_url))
+
+    def test_anonymous_htmx_gets_full_page_redirect(self):
+        resp = self.client.get(self.url + '?navigate=bookings', HTTP_HX_REQUEST='true')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['HX-Redirect'], self._login_url(f'{self.url}?tab=bookings'))
+        self.assertEqual(resp.content, b'')
+
+    def test_logged_in_tabs_still_work(self):
+        user = User.objects.create_user('anna', 'anna@example.com', 'pw')
+        Profile.objects.filter(user=user).update(phone='+41791234567')
+        resp = self.client.post(reverse('login'), {'username': 'anna', 'password': 'pw',
+                                                   'next': f'{self.url}?tab=bookings'})
+        self.assertRedirects(resp, f'{self.url}?tab=bookings')
+        for tab in ('news', 'credits', 'bookings', 'gtc'):
+            with self.subTest(tab=tab):
+                self.assertEqual(self.client.get(f'{self.url}?navigate={tab}').status_code, 200)

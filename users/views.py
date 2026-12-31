@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from .forms import CustomUserCreationForm, CustomAuthenticateForm, PhoneForm
 from django.contrib import messages
@@ -158,7 +159,28 @@ def phone_view(request):
         'is_required': not profile.phone,
     })
 
+# Tabs von "Mein Konto", die sich per ?tab= direkt oeffnen lassen (News ist Standard)
+ACCOUNT_TABS = ('credits', 'bookings', 'gtc')
+
+def _account_login_redirect(request):
+    ''' Zum Login; danach zurueck auf die ganze Kontoseite im gewuenschten Tab.
+
+    ?navigate= liefert nur ein HTMX-Partial und taugt deshalb nicht als
+    Rueckspruengziel (darum nicht @login_required). '''
+    next_url = reverse('my-account')
+    tab = request.GET.get('navigate') or request.GET.get('tab')
+    if tab in ACCOUNT_TABS:
+        next_url += f"?{urlencode({'tab': tab})}"
+    login_url = f"{reverse('login')}?{urlencode({'next': next_url})}"
+    if request.headers.get('HX-Request'):
+        # Abgelaufene Session: Ganzseiten-Redirect statt Login-Seite im Tab-Container
+        return HttpResponse(headers={'HX-Redirect': login_url})
+    return redirect(login_url)
+
 def my_account(request):
+    if not request.user.is_authenticated:
+        return _account_login_redirect(request)
+
     nav_content = request.GET.get('navigate')
     
     if nav_content == 'news':      
@@ -203,10 +225,10 @@ def my_account(request):
     if nav_content == 'gtc':      
         return render(request, 'partials/gtc.html')
     
-    phone = Profile.objects.filter(user=request.user).values_list('phone', flat=True).first() if request.user.is_authenticated else ''
+    phone = Profile.objects.filter(user=request.user).values_list('phone', flat=True).first()
     # ?tab=credits (z. B. "Credits kaufen" im Buchungsdialog) oeffnet den Tab direkt
     tab = request.GET.get('tab', '')
-    tab = tab if tab in ('credits', 'bookings', 'gtc') else ''
+    tab = tab if tab in ACCOUNT_TABS else ''
     return render(request, 'users/my_account.html', {'phone': phone, 'tab': tab})
     
 
