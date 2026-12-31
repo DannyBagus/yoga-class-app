@@ -1,0 +1,9 @@
+.git
+.env*
+*.log
+*.bak*
+db.sqlite3
+staticfiles/
+tasks/
+stripe_products.csv
+**/__pycache__

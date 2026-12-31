@@ -38,7 +38,6 @@ USER app_user:app_user
 COPY --chown=app_user:app_user . .
 
 # Section 6- Docker Run Checks and Configurations 
-CMD python manage.py makemigrations \  
-    && python manage.py migrate \
+CMD python manage.py migrate --noinput \
     && python manage.py collectstatic --noinput \
-    && python manage.py runserver 0.0.0.0:8020
+    && exec gunicorn yoga.wsgi:application -c gunicorn.conf.py
