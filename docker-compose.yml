@@ -6,7 +6,7 @@ services:
     volumes:
       - .:/app
     ports:
-      - 8020:8020
+      - "127.0.0.1:8020:8020"   # 2026-12-24: nur lokal, von aussen nur via Traefik
     image: yoga-app:yoga-app
     depends_on:
       - yoga-db
@@ -15,15 +15,6 @@ services:
     labels:
       traefik.enable: "true"
       # --- Alte Domain: 301 Redirect → kurse.mileja.ch ---
-      traefik.http.routers.yoga-app-old.entrypoints: "websecure"
-      traefik.http.routers.yoga-app-old.rule: "Host(`kurse.mileja.duckdns.org`)"
-      traefik.http.routers.yoga-app-old.tls: "true"
-      traefik.http.routers.yoga-app-old.tls.certresolver: "myresolver"
-      traefik.http.routers.yoga-app-old.middlewares: "yoga-redirect@docker"
-      traefik.http.routers.yoga-app-old.service: "yoga-app"
-      traefik.http.middlewares.yoga-redirect.redirectregex.regex: "^https://kurse\\.mileja\\.duckdns\\.org/(.*)"
-      traefik.http.middlewares.yoga-redirect.redirectregex.replacement: "https://kurse.mileja.ch/adresse-geaendert/?next=/$${1}"   # bis Abschaltung 22.12.2026
-      traefik.http.middlewares.yoga-redirect.redirectregex.permanent: "false"   # 302, damit Browser die Zwischenseite nicht cachen
       # --- Neue Domain: Serviert die App ---
       traefik.http.routers.yoga-app-new.entrypoints: "websecure"
       traefik.http.routers.yoga-app-new.rule: "Host(`kurse.mileja.ch`)"
