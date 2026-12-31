@@ -14,7 +14,6 @@ services:
       - "daniel_default"
     labels:
       traefik.enable: "true"
-      # --- Alte Domain: 301 Redirect → kurse.mileja.ch ---
       # --- Neue Domain: Serviert die App ---
       traefik.http.routers.yoga-app-new.entrypoints: "websecure"
       traefik.http.routers.yoga-app-new.rule: "Host(`kurse.mileja.ch`)"
